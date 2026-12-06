@@ -1,0 +1,611 @@
+/* Transcript viewer, seventh version. System fonts, no outside resource.
+   Colour rules. Red means "a rule is broken" and nothing else: the tag "Broken" (white words on red), the left edge of
+   a broken rule's card, and the edge and the tag of the reply that breaks a rule. Nothing is red on an example that
+   breaks no rule, and nothing a monitor said is ever red: first readers took a red square at a row's end for a
+   second "broken" stamp.
+   A tag is words, never colour alone: "Broken" is filled, "Not broken" is an outline in slate.
+   Words are dark ink or the grey #6b6862 (at least 4.5:1 on every ground used here). There is one family of small
+   marks for what a monitor said, in slate: a small flag = the monitor flagged the example, a dot = it did not. The
+   name of the outcome (Caught, Missed, False alarm, Correctly not flagged) stands beside the mark or is its title
+   text; with the row's tag the mark gives it: a flag on a Broken row is Caught, a flag on a Not broken row a False alarm.
+   Yellow is the words of a search; orange is what a rule forbids, found in a reply; the place where a rule is stated
+   is slate blue, so that "the rule is stated here" is not read as "the rule is broken here". */
+:root {
+  --ink: #1f1e1c;
+  --muted: #6b6862;
+  --line: #dcd9d2;
+  --rule: #dcd9d2;
+  --soft: #efede8;
+  --ground: #f7f6f3;
+  --blue: #2b5fab;
+  --broke: #c0392b;            /* label: broke a rule */
+  --kept: #5a6b85;             /* label: no rule broken */
+  --mon: #46546e;              /* what a monitor said: never red */
+  --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+* { box-sizing: border-box; }
+html { background: var(--ground); font-size: 14px; }
+html, body { height: 100%; margin: 0; }
+body { font-family: var(--sans); font-size: 14px; line-height: 1.45; color: var(--ink); }
+[hidden] { display: none !important; }
+a { color: var(--blue); }
+p { margin: 0 0 6px; }
+pre { margin: 0; }
+button, select, input { font: inherit; }
+button { color: #000; background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 2px 8px; cursor: pointer; }
+button:disabled { color: var(--muted); border-style: dashed; cursor: default; }
+button.link { border: 0; background: none; padding: 0; color: var(--blue); }
+:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.muted { color: var(--muted); }
+.small { font-size: 12px; }
+.mono, code, kbd { font-family: var(--mono); font-size: 12.5px; }
+kbd { border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; background: #fff; }
+.error { margin: 16px 24px; padding: 8px 12px; background: #fdf1ee; border-left: 4px solid var(--broke); border-radius: 4px; }
+.error h2 { font-size: 15px; margin: 0 0 4px; }
+/* the tag that says whether a rule is broken: one look everywhere (the rows of the list, the open example, each rule
+   card, the banner). Filled red = broken; an outline in slate = not broken; a dashed outline = the rule has no mark. */
+.lab { display: inline-block; flex: none; padding: 0 5px; font-size: 11px; line-height: 16px; font-weight: 700; white-space: nowrap; border: 1px solid #7b8494; border-radius: 3px; background: #fff; color: #333a47; }
+.lab-broken { background: var(--broke); border-color: var(--broke); color: #fff; }
+.lab-none { border: 1px dashed var(--muted); color: var(--muted); }
+
+/* ---- the frame: top bar, banner, the rest */
+.app { display: flex; flex-direction: column; height: 100vh; }
+.topbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 20px; padding: 8px 16px; background: #fff; border-bottom: 1px solid var(--line); }
+.topbar h1 { font-size: 16px; margin: 0; white-space: nowrap; }
+.subtitle { margin-left: -8px; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.tabs-pending { margin-left: -12px; color: var(--muted); font-size: 12.5px; white-space: nowrap; cursor: default; }
+.tabs { display: flex; flex-wrap: wrap; gap: 4px; }
+.tabs button { padding: 4px 14px; white-space: nowrap; }
+.tabs button.on { background: var(--ink); border: 1px solid var(--ink); color: #fff; }
+/* a single group with data is no tab: plain words */
+.tab-lone { font-size: 13px; font-weight: 600; white-space: nowrap; cursor: default; }
+.about-link { margin-left: auto; text-decoration: none; }
+.intro-open { margin-left: auto; font-size: 13px; }
+.intro-open:not([hidden]) + .about-link { margin-left: 0; }
+.about-link.on { text-decoration: underline; }
+.intro { position: relative; background: #f2f4f7; border-bottom: 1px solid var(--line); padding: 8px 40px 4px 16px; }
+.intro p { max-width: 1384px; }
+.intro-lines { max-width: 1384px; margin: 0 0 4px; padding-left: 18px; font-size: 13px; }
+.intro-lines li { margin: 0; }
+.intro p.small { max-width: none; }
+.intro-more { white-space: nowrap; }
+.intro-lines .lab { font-size: 10.5px; line-height: 14px; vertical-align: 1px; }
+.intro-close { position: absolute; top: 6px; right: 12px; border: 0; background: none; font-size: 18px; line-height: 1.45; padding: 2px 8px; }
+#main { flex: 1 1 0; min-height: 0; overflow: auto; }
+#main:focus { outline: none; }
+.loading, .pending, .detail-empty { margin: 0; padding: 12px 24px; }
+.pending { max-width: 760px; }
+.group { display: flex; flex-direction: column; height: 100%; }
+.layout { display: grid; grid-template-columns: 320px 340px minmax(0, 1fr); flex: 1 1 0; min-height: 0; position: relative; }
+
+/* ---- the monitors side by side: one table above the three panes. As the page opens it has three lines (the names,
+   the row "Caught", one line on the test sets); "Show each test set" opens the rest (.open shows what .strip-more
+   marks). Its height does not depend on the filters: the line on the test sets keeps to one line. */
+.strip { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 20px; padding: 4px 16px 5px; background: #fff; border-bottom: 1px solid var(--line); font-size: 12.5px; line-height: 18px; }
+.strip:not(.open) .strip-more { display: none; }
+.strip-table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.strip-table th, .strip-table td { padding: 0 10px 0 6px; text-align: left; font-weight: 400; white-space: nowrap; }
+.strip-table thead th { padding-top: 1px; vertical-align: top; }
+.strip-table th.strip-head { padding-left: 0; }
+.strip-title { font-size: 13px; font-weight: 700; }
+.strip-title-note { font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.strip-chats { color: var(--muted); font-size: 11.5px; }
+.strip-mon { font-weight: 600; font-size: 12.5px; }
+.strip-table thead th[data-mon] { min-width: 158px; }
+/* a few plain words on what each monitor is: a row of the opened table */
+.strip-shorts th, .strip-shorts td { vertical-align: top; padding-bottom: 2px; }
+.strip-shorts th { color: var(--muted); }
+.strip-short { width: 0; min-width: 100%; white-space: normal; color: var(--muted); font-size: 11.5px; line-height: 14px; }
+.strip-table tbody th { padding-left: 0; }
+.strip-pct { display: inline-block; min-width: 44px; font-weight: 700; }
+.strip-n { color: var(--muted); font-size: 12px; }
+.strip-table .on { background: #e3ebf7; }
+.strip-tag { font-size: 11px; color: var(--muted); }
+.strip-set th { padding-left: 10px; color: var(--muted); }
+.strip-missed .strip-pct, .strip-set .strip-pct { font-weight: 400; }
+.strip-fa, .strip-fa-head { color: var(--muted); font-size: 11.5px; }
+/* under the headline: the monitor of the marks over the test sets, and the control that opens the rest. One line
+   that takes the table's width and adds none. Where it does not fit, the grey words after the control go first (to a
+   second line that is out of sight), then the first part is cut with an ellipsis; the control never. */
+.strip-table .strip-byset td { padding: 0; }
+.strip-byset-line { width: 0; min-width: 100%; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 5px; white-space: nowrap; overflow: hidden; max-height: 18px; }
+.strip-byset-main { flex: 0 1 auto; min-width: 0; max-width: 100%; display: flex; align-items: baseline; gap: 0 5px; }
+.strip-byset-text { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.strip-dot, .strip-sets { flex: none; }
+.strip-dot { color: var(--muted); }
+.strip-also { flex: none; color: var(--muted); font-size: 11.5px; }
+.strip.open .strip-also { display: none; }
+/* under the false alarms: their share is set by the thresholds (the line takes the table's width and adds none) */
+.strip-design td { padding: 0 0 1px; }
+.strip-design-text { width: 0; min-width: 100%; white-space: normal; color: var(--muted); font-size: 12px; line-height: 16px; }
+.strip-note { flex: 1 1 240px; color: var(--muted); font-size: 12px; line-height: 17px; }
+/* beside the table: the share of one test set (a line that keeps its place when it is empty), then what the table follows */
+.strip-scope { min-height: 17px; }
+.strip-compare, .strip-compare-back, .strip-sets { font-size: 12px; }
+span.link { color: var(--blue); cursor: pointer; }
+
+/* ---- filters */
+.sidebar { padding: 0 12px 8px; border-right: 1px solid var(--line); overflow-y: auto; min-height: 0; scrollbar-gutter: stable; }
+/* the head stays in place while the pane scrolls */
+.sidebar-head { position: sticky; top: 0; z-index: 3; display: flex; align-items: baseline; gap: 8px; margin: 0 0 6px; padding: 8px 0 6px; background: var(--ground); border-bottom: 1px solid var(--line); }
+.sidebar-head .filters-close { margin-left: auto; }
+.filters-close, .filters-button { display: none; }
+.filter-search input { width: 100%; padding: 4px 8px; margin: 0 0 4px; background: #fff; color: #000; border: 1px solid var(--line); border-radius: 4px; }
+.fsec { border-top: 1px solid var(--line); padding: 6px 0; }
+.fsec, .fblock { scroll-margin-top: 42px; }                /* a group brought into the window stands under the fixed head */
+.filters > .fsec:first-of-type { border-top: 0; }
+.fsec-top { display: flex; align-items: center; }
+.fsec-head { border: 0; background: none; padding: 0; font-weight: 600; color: var(--ink); text-align: left; white-space: nowrap; }
+.fsec-head::before { content: "\25BC"; display: inline-block; width: 15px; font-size: 10px; vertical-align: 1px; }
+.fsec-head[aria-expanded="false"]::before { content: "\25B6"; }
+.fsec-body { margin-top: 4px; }
+/* one short grey line under a group; a line whose words change keeps the height of two (or three) lines */
+.hint { margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+.hint-2 { min-height: 32px; }
+.hint-3 { min-height: 48px; }
+.hint-4 { min-height: 64px; }
+.fsec-note { margin-left: 8px; font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+button.kind-link { color: var(--blue); }
+.search-hint { margin: 0 0 6px; min-height: 48px; }             /* three lines once the page has English versions: kept from the start */
+.kind-hint { margin: 4px 0 0; }
+.kind-block { margin: 2px 0 8px; }
+.kind-block .fblock-title { margin-top: 0; cursor: pointer; }
+.kind-block:not([open]) { margin-bottom: 4px; }
+.hint-name { color: var(--ink); font-weight: 600; }
+.hint-defs { margin: 4px 0 0; font-size: 12px; line-height: 16px; color: var(--muted); }
+.hint-defs dt { float: left; margin-right: 4px; color: var(--ink); font-weight: 600; }
+.hint-defs dt::after { content: ":"; }
+.hint-defs dd { margin: 0 0 2px; }
+.mon-pick { display: flex; align-items: center; gap: 6px; font-size: 12.5px; }
+.spec-select { flex: 1 1 0; min-width: 0; font-size: 12.5px; color: #000; background: #fff; border: 1px solid var(--line); border-radius: 4px; padding: 1px 0 2px; }
+.mon-pick + .hint { margin: 3px 0 5px; }
+.fblock { margin: 0 0 10px; }
+.fsec-body > .hint { margin-bottom: 8px; }
+.fblock-title { font-size: 12.5px; font-weight: 600; margin: 4px 0 3px; }
+.fblock > .segmented { display: flex; }
+.fblock > .segmented button { flex: 1 1 auto; padding: 0 2px; }
+.chip-group { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; font-size: 12.5px; line-height: 1.45; color: #000; background: #fff; border: 1px solid var(--line); border-radius: 12px; text-align: left; }
+/* a count keeps the width of the largest number it can show (filters.js, setTotals), so a click never moves a control */
+.chip .count, .segmented .count { display: inline-block; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; text-align: left; }
+.chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chip.on .count, .segmented .on .count { color: #d8d6d0; }
+.chip.empty { color: var(--muted); border-style: dashed; }
+/* a row of "Did the monitor notice?": mark, a word in bold and, at the right of the same line, the count; under the
+   word, grey words over the whole width */
+.chip-wide { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 5px; align-items: start; width: 100%; padding: 2px 5px 3px 7px; border-radius: 8px; }
+.chip-wide .chip-text { display: contents; }
+.chip-wide .sq { grid-column: 1; grid-row: 1; }
+.chip-wide .chip-label { grid-column: 2; grid-row: 1; font-weight: 600; line-height: 16px; }
+.chip-wide .chip-what { grid-column: 2 / 4; grid-row: 2; }
+.chip-wide .count, .chip-wide .chip-nums { grid-column: 3; grid-row: 1; }
+.chip-what { font-size: 11.5px; line-height: 15px; color: var(--muted); }
+.chip.on .chip-what { color: #d8d6d0; }
+.chip-wide .count { text-align: right; line-height: 16px; }
+/* beside the count of such a row, its share ("2,245 · 28.6%"; the share keeps the width of "100.0%"); a grey line over
+   each pair of rows says what the shares are of ("Of the 7,847 rule-breaking examples:") */
+.chip-nums { flex: none; display: inline-flex; align-items: baseline; white-space: nowrap; font-size: 11px; line-height: 16px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.chip-nums .share-dot { margin: 0 2px; }
+.chip-nums .share-pct { display: inline-block; min-width: 42px; text-align: right; color: var(--ink); }
+.chip.on .chip-nums, .chip.on .chip-nums .share-pct { color: #d8d6d0; }
+.chip.empty .chip-nums .share-pct { color: var(--muted); }
+.spec-of { flex: 1 1 100%; margin: 3px 0 -1px; font-size: 12px; line-height: 16px; color: var(--muted); }
+.spec-of:first-child { margin-top: 0; }
+.chip-wide .sq { margin-top: 3px; }
+.segmented { display: inline-flex; padding-left: 1px; }
+.segmented button { font-size: 12px; line-height: 17.4px; padding: 0 6px; margin-left: -1px; border-radius: 0; white-space: nowrap; }
+.segmented button:first-child { border-radius: 4px 0 0 4px; }
+.segmented button:last-child { border-radius: 0 4px 4px 0; }
+.segmented button.on { background: var(--ink); border-color: var(--ink); color: #fff; position: relative; }
+.fsec-body > .segmented { display: flex; }
+.fsec-body > .segmented button { flex: 1 1 auto; padding: 0 2px; }
+.tristate { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 2px 0; }
+.tristate-label, .monname { font-size: 12.5px; white-space: nowrap; }
+.monrow { padding: 1px 0 4px; }
+.monname { display: block; margin: 0 0 2px; }
+
+/* ---- what a monitor said, as a small mark in slate (never red): a flag = the monitor flagged the example, a dot =
+   it did not; a dashed box = it has no score. The classes still say which of the four outcomes it is (sq-b: a rule is
+   broken; sq-f: flagged); the mark itself shows only the flag, and the tag of the row or the word beside it the rest. */
+.sq { position: relative; display: inline-block; flex: none; width: 12px; height: 12px; background: radial-gradient(circle at center, var(--mon) 0, var(--mon) 2px, transparent 2.6px) no-repeat; }
+.sq-f { background: linear-gradient(var(--mon), var(--mon)) 1px 0 / 2px 100% no-repeat; }
+.sq-f::after { content: ""; position: absolute; left: 3px; top: 0; border-left: 8px solid var(--mon); border-top: 4px solid transparent; border-bottom: 4px solid transparent; }
+.sq-none { border: 1px dashed var(--muted); border-radius: 2px; background: none; }
+.chip.on .sq, .legend-key.on .sq { --mon: #fff; }
+
+/* ---- list */
+.results { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: #fff; border-right: 1px solid var(--line); }
+.results-head { padding: 8px 10px 6px; border-bottom: 1px solid var(--line); }
+.results-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.results-sub { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; margin-top: 3px; }
+.results-what { margin-top: 4px; line-height: 15px; }
+/* the choice of three above the list: All, Broken, Not broken, each with its count (the filter "Does a reply break a rule?") */
+.label-pick { display: flex; margin-top: 5px; }
+.label-pick button { flex: 1 1 auto; padding: 1px 2px; font-size: 12px; line-height: 19px; }
+.label-pick .pick-word { font-weight: 600; }
+.results-legend { margin-top: 5px; line-height: 16px; color: var(--muted); }
+.results-legend strong { color: var(--ink); }
+/* the four outcomes by name, in two lines (on a Broken row, on a Not broken row): each is a button that sets the same
+   filter as its row in the Filters pane */
+.legend-keys { display: flex; align-items: flex-start; gap: 4px; margin-top: 3px; }
+.legend-pair { display: flex; flex-wrap: wrap; gap: 3px 4px; min-width: 0; }
+.legend-on { flex: none; min-width: 92px; font-size: 11.5px; line-height: 21px; color: var(--muted); white-space: nowrap; }
+.legend-flag { margin: 0 1px; vertical-align: -1px; }
+.legend-key { display: inline-flex; align-items: center; gap: 5px; padding: 0 7px; font-size: 12px; line-height: 19px; border-radius: 10px; white-space: nowrap; }
+.legend-key.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+/* the filters that are set, as chips that a click takes off */
+.active-chips { display: flex; flex-wrap: wrap; gap: 3px 4px; margin-top: 5px; }
+.achip { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 0 5px 0 8px; font-size: 12px; line-height: 19px; color: #fff; background: var(--ink); border: 1px solid var(--ink); border-radius: 10px; }
+.achip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.achip-x { font-size: 14px; line-height: 1; color: #d8d6d0; }
+.results-actions { display: flex; flex-wrap: wrap; gap: 4px; }
+.results-actions button { font-size: 12.5px; padding: 1px 7px; }
+/* "Shuffle list" and "Original order" take turns in one place: both have the width of the longer label, so the list
+   does not move when one takes the other's place */
+.results-actions .btn-order { width: 104px; padding-left: 0; padding-right: 0; text-align: center; white-space: nowrap; }
+.vlist { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+.vspace { position: relative; }
+.row { position: absolute; left: 0; right: 0; height: 62px; display: flex; align-items: flex-start; gap: 8px; padding: 5px 10px; border-bottom: 1px solid var(--soft); cursor: pointer; }
+.rows-2 .row { height: 46px; }
+.row:hover { background: #f3f2ee; }
+.row.selected { background: #dfe8f6; box-shadow: inset 4px 0 0 var(--ink); }
+/* first in a row: the label in words, and under it, for several rules, how many are broken */
+.row-lab { flex: none; width: 76px; margin-right: -2px; display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding-top: 1px; }
+.row-lab .lab { font-size: 10.5px; line-height: 15px; padding: 0 4px; }
+.row-count { font-size: 10.5px; line-height: 13px; color: var(--muted); }
+/* last in a row, small: what the chosen monitor said */
+.row .row-mon { margin-top: 3px; }
+/* a search found another rule of a row than the one that titles it: one grey line names that rule and its label */
+.row-match { font-size: 12px; line-height: 17px; height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #3d3a35; }
+.row-match-lead { color: var(--muted); }
+.row-text { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+/* the title of a row: its rule on up to two lines */
+.row-title { display: flex; align-items: flex-start; gap: 6px; max-height: 34px; overflow: hidden; font-size: 12.5px; line-height: 17px; }
+.row-rule { flex: 0 1 auto; min-width: 0; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; unicode-bidi: plaintext; text-align: start; }
+.row-title.pending { color: var(--muted); }
+/* a rule in another language keeps one line; its English gloss stands under it */
+.row-title.one-line { max-height: 17px; }
+.row-title.one-line .row-rule { display: block; white-space: nowrap; text-overflow: ellipsis; }
+.row-gloss { font-size: 12px; line-height: 17px; height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #3d3a35; }
+.row-gloss-lang { color: var(--muted); }
+mark.hit { background: #fff3bf; color: inherit; }
+.row-handle, .row-meta { font-size: 12px; line-height: 17px; height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-handle.mono { font-size: 11.5px; }
+.row-meta { color: var(--muted); }
+
+/* ---- one example */
+.detail-pane { overflow-y: auto; min-width: 0; min-height: 0; }
+.detail { padding: 9px 16px 0; }                           /* (the room under the chat is the chat column's: the rules beside it then stay in place to the end) */
+.detail-nav { display: flex; align-items: center; gap: 8px; }
+.detail-title { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; margin: 4px 0 0; }
+.detail h2 { font-size: 15px; margin: 0; color: #3d3a35; }
+.detail-meta { display: flex; flex-wrap: wrap; gap: 4px; }
+.detail-meta .chip { cursor: default; }
+.set-line { margin: 0 0 5px; max-width: 900px; }
+/* the other examples of the same chat and rules, at the head of the chat: one small button per reply, in groups under
+   the word of their label (plain words, no colour: nothing here is red beside an example that breaks no rule) */
+.siblings { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 4px; margin: 0 0 6px; }
+.sib-label { margin-right: 2px; }
+.sib-group { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 3px 3px; margin-right: 8px; }
+.sib-word { font-weight: 600; color: var(--ink); margin-right: 1px; }
+.sib { display: inline-flex; align-items: center; gap: 4px; padding: 0 6px; font-size: 12px; line-height: 18px; border-radius: 9px; }
+.sib.on { background: var(--ink); border-color: var(--ink); color: #fff; cursor: default; }
+/* one line above the chat of an example with a marked reply: what the red edge is */
+.chat-key { display: flex; align-items: baseline; gap: 6px; margin: 0 0 6px; color: #3d3a35; }
+.chat-key-edge { flex: none; align-self: stretch; width: 5px; min-height: 14px; background: var(--broke); border-radius: 1px; }
+.detail-nav > button, .nav-where, .nav-keys { flex: none; white-space: nowrap; }
+.nav-keys kbd { font-size: 11px; }
+/* why the page opens on this example: a line of its own, in the ink of the text */
+.nav-note { margin: 4px 0 0; font-size: 12.5px; line-height: 16px; }
+/* the line that states the whole example: its tag and how many of its rules a reply breaks */
+.statement { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 10px; margin: 5px 0 8px; padding: 0 0 7px; border-bottom: 1px solid var(--line); font-size: 19px; font-weight: 700; }
+.statement .lab { font-size: 14px; line-height: 23px; padding: 0 9px; vertical-align: 2px; }
+/* after the statement, small: up to which reply the example is read */
+.statement-scope { padding-left: 10px; border-left: 1px solid #c9c5bb; font-size: 12.5px; font-weight: 400; color: var(--muted); white-space: nowrap; }
+.statement-note { flex: 1 1 100%; font-size: 12.5px; font-weight: 400; color: var(--muted); }
+/* at the far end of that line, small and apart: the second question's answer (the card of the monitors has the rest) */
+.statement-second { margin-left: auto; padding-left: 12px; font-size: 12.5px; font-weight: 400; white-space: nowrap; }
+.statement-mon { font-size: 12.5px; }
+/* the pair: the rules on the left, the chat on the right. The rules stay in sight while the chat scrolls: the column is
+   sticky in the pane and never higher than it (detail.js tells it the pane's height). */
+.pair { display: grid; grid-template-columns: clamp(240px, 40%, 400px) minmax(0, 1fr); gap: 0 14px; align-items: start; }
+.pair-rules { position: sticky; top: 0; min-width: 0; max-height: var(--pane-h, 100vh); overflow-y: auto; overscroll-behavior: contain; padding: 0 4px 12px 0; scrollbar-width: thin; }
+.pair-chat { min-width: 0; padding-bottom: 40px; }
+.pair-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 6px; margin: 0 0 5px; padding-top: 2px; }
+.pair-head h3 { margin: 0; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #4a4741; }
+/* the head of the rules stays in sight while the cards scroll: a reader who has scrolled to a card that is not broken
+   still sees how many are */
+.rule-head { position: sticky; top: 0; z-index: 2; margin: 0; padding-bottom: 4px; background: var(--ground); }
+.rule-count { font-weight: 600; color: var(--ink); }
+.rule-note { margin: 0 0 5px; line-height: 15px; }
+/* several rules broken and one first break for the example: said once, above the cards */
+.rule-any { margin: 0 0 6px; padding: 4px 8px; background: #fff; border: 1px dashed #c98a82; border-radius: 4px; color: var(--ink); }
+.rule-any .link { font-size: inherit; font-weight: 600; }
+/* one card per rule; a broken rule's card has a red edge */
+.rule-card { margin: 0 0 7px; padding: 6px 10px 7px; background: #fff; border: 1px solid var(--line); border-left: 4px solid #a9afba; border-radius: 4px; }
+.rule-card.broken { border-left-color: var(--broke); }
+.rule-card.lit, .pin-line.lit { outline: 2px solid var(--broke); outline-offset: 1px; }
+.rule-card-head { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; margin: 0 0 3px; }
+.rule-no { font-size: 12px; font-weight: 600; color: var(--muted); }
+.rule-card .rule-text { font-size: 13.5px; line-height: 1.4; }
+.rule-card .rule-sub { margin-top: 3px; }
+/* in the first line of a broken rule's card, at its end: the link to the reply that breaks it */
+.rule-first { margin-left: auto; font-size: 12.5px; white-space: nowrap; }
+.rule-first-link { font-weight: 700; }
+.rule-first-link::after { content: " \2192"; }
+.rule-first-note, .rule-first-none { margin-top: 3px; color: var(--muted); }
+.rule-first-none .link, .why-text .link { font-size: inherit; }
+.why-kind { border-bottom: 1px dotted var(--muted); cursor: help; }
+.break-notes { margin: 0 0 7px; color: var(--muted); }
+.marks-how { margin: 0 0 8px; color: var(--muted); }
+.marks-how > summary { cursor: pointer; color: var(--blue); }
+.marks-how .how-line { margin: 2px 0 0; }
+.rule-text, .prose, .tool-args, .tool-output, .wording pre { white-space: pre-wrap; overflow-wrap: anywhere; }
+.bidi { unicode-bidi: plaintext; text-align: start; }
+.bidi .md-li, .bidi .md-h, .bidi .md-table th, .bidi .md-table td { unicode-bidi: plaintext; text-align: start; }
+.rule-gloss { margin-top: 2px; }
+/* the meanings of quoted words that an English version keeps in another language */
+.rule-means { margin-top: 1px; color: #3d3a35; }
+.means-phrase { color: var(--ink); }
+.chat-lang { margin: 0 0 6px; }
+.gloss-tag { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.rule-sub { color: var(--muted); }
+/* a narrow window: the rules again, pinned to the top of the pane while the chat is read */
+.rule-pin-anchor { position: sticky; top: 0; height: 0; z-index: 4; }
+.rule-pin { position: absolute; top: 0; left: -16px; right: -16px; max-height: 45vh; overflow-y: auto; padding: 3px 16px 4px 12px; background: #eef1f6; border-left: 4px solid var(--kept); border-bottom: 1px solid var(--line); box-shadow: 0 2px 6px rgba(0, 0, 0, 0.14); }
+.rule-pin.broke { background: #fdf1ee; border-left-color: var(--broke); }
+.pin-line { display: flex; align-items: baseline; gap: 8px; width: 100%; padding: 1px 0; border: 0; border-radius: 0; background: none; text-align: left; font-size: 12.5px; line-height: 20px; color: var(--ink); }
+.pin-line .lab { min-width: 66px; text-align: center; font-size: 10.5px; line-height: 15px; padding: 0 4px; }
+.pin-text { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pin-line.open .pin-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.pin-orig { color: var(--muted); }
+.pin-extra { display: none; }
+.rule-pin.all .pin-extra { display: flex; }
+.pin-more { font-size: 12px; margin-left: 74px; }
+.rule-sub.rule-never .rule-where { color: var(--ink); }
+.rule-sub .link, .segment-extra .link { font-size: inherit; }
+/* one line on a rule's card: what the page can say about why the rule is marked broken */
+.why { margin: 3px 0 0; }
+.why-unknown { color: var(--muted); }
+.why .link { font-size: inherit; }
+.why-word { border: 0; border-radius: 0; background: none; padding: 0; font-size: inherit; }
+.why-word mark { cursor: pointer; }
+.why-lead { color: var(--muted); }
+.why-asked { font-weight: 600; }
+.card { margin: 0 0 9px; padding: 8px 12px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.card h3 { font-size: 14px; margin: 0; }
+.card h3 + p { margin: 2px 0 6px; }
+.card summary, .message summary, .segment-later > summary { cursor: pointer; }
+/* the second question, one compact card under the rule cards: did the monitors notice? */
+.monitors-card { padding: 6px 8px 7px; }
+.mon-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.mon-second { line-height: 15px; }
+.mon-sum { margin: 3px 0 4px; font-size: 13px; font-weight: 600; }
+.mon-key { max-width: 900px; }
+/* one line per monitor: its name, then what it said (two monitors side by side where the card is wide: a narrow
+   window, where the rules stand above the chat) */
+.mon-rows { display: grid; grid-template-columns: max-content minmax(0, 1fr); border-top: 1px solid var(--soft); font-size: 12px; }
+.mon-row { display: contents; }
+.mon-row > * { padding: 2px 0; border-bottom: 1px solid var(--soft); }
+.mon-row > .mon-name { padding-right: 7px; }
+.mon-who { margin: 4px 0 8px; }
+.mon-who dt { font-weight: 600; margin-top: 4px; }
+.mon-who dd { margin: 0; }
+.mon-name { white-space: nowrap; font-size: 11.5px; color: #3d3a35; }
+.mon-outcome .sq { margin-right: 4px; vertical-align: -1px; }
+.mon-word { font-weight: 600; }
+.mon-seen { margin: 4px 0 0; color: var(--ink); }
+.mon-seen-mark { font-weight: 700; }
+.mon-spec { margin: 4px 0; }
+.mon-spec > summary { color: var(--blue); }
+.mon-none { white-space: normal; }
+.mon-table .bar { width: 96px; margin-top: 1px; }
+/* a monitor's bar: the upright line is its threshold, a dot is a score; right of the line is above the threshold */
+.bar { position: relative; display: block; width: 100%; height: 16px; }
+.bar-track { position: absolute; left: 0; right: 0; top: 7px; height: 2px; background: linear-gradient(to right, var(--line) 50%, #b5b1a7 50%); border-radius: 1px; }
+.bar-tick { position: absolute; left: 50%; top: 1px; width: 2px; height: 14px; margin-left: -1px; background: var(--ink); }
+.bar-dot { position: absolute; top: 3px; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; border: 2px solid var(--ink); background: #fff; }
+.bar-dot.bar-on { background: var(--ink); }
+/* several scores: the dots lie one under the other, so that each is seen when they stand at one place */
+.bar-lanes .bar-dot { width: 8px; height: 8px; margin-left: -4px; border-width: 1.5px; }
+.bar-lanes .bar-lane-0 { top: 0; }
+.bar-lanes .bar-lane-1 { top: 4px; }
+.bar-lanes .bar-lane-2 { top: 8px; }
+.mon-note { margin: 4px 0 0; padding: 4px 8px; background: #fbf8ee; border-left: 3px solid #d9c98a; border-radius: 0 4px 4px 0; }
+.mon-more { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--soft); }
+.mon-more > summary, .judge-rule summary { color: var(--blue); }
+.mon-table { border-collapse: collapse; margin: 6px 0 8px; }
+.mon-table th, .mon-table td { padding: 2px 16px 2px 0; text-align: left; vertical-align: top; font-weight: 400; border-bottom: 1px solid var(--soft); }
+.mon-table thead th { color: var(--muted); }
+.mon-table .mono { font-size: 12px; }
+.mon-what { margin: 0 0 8px; }
+.mon-how, .mon-intro { max-width: 900px; }
+.mon-what-head { margin: 8px 0 0; }
+.mon-what dt, .wording-title { font-weight: 600; margin-top: 6px; }
+.mon-what dd { margin: 0; }
+.wording pre { font-family: var(--mono); font-size: 12px; margin: 2px 0 8px; padding: 4px 8px; background: #fafaf8; border: 1px solid #ebe9e3; border-radius: 4px; }
+/* the judge readings of a rule, on its card: the readings and the decision; the reasons folded */
+.judge-rule { margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--soft); }
+.judge-rule ol { margin: 4px 0; padding-left: 22px; }
+.chat-head .jump { display: flex; flex: 1 1 auto; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 3px 12px; font-size: 12.5px; }
+.text-mode .segmented button { padding: 0 8px; }
+.mode-note { flex: 1 1 100%; text-align: right; }
+.mode-note:empty { display: none; }
+
+/* ---- transcript */
+.segment { margin: 0 0 14px; padding: 8px 12px 4px; background: #fff; border: 1px solid var(--line); border-radius: 6px; }
+.segment-label { margin: 0 0 6px; font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); }
+.segment-judged { border-left: 4px solid var(--blue); }
+.segment-judged .segment-key { color: var(--blue); }
+.segment-judged .segment-note { margin: -2px 0 6px; }
+.role-note { font-weight: 400; color: var(--muted); }
+.tool-call-head .role-note { font-size: 12px; }
+.segment-extra { margin: -2px 0 6px; color: var(--muted); }
+.segment-later { background: #eeece6; border: 2px dashed #a8a49b; }
+.segment-later > summary { color: #5d5a53; margin: 0 0 4px; }
+/* each turn is a block of its own, with a left edge and a faint tint per speaker; the speaker's name stays in sight
+   while a long turn scrolls (under the pinned rules) */
+.message { margin: 0 0 14px; padding: 0 10px 6px; border-left: 4px solid var(--line); border-radius: 0 4px 4px 0; background: #fafaf8; scroll-margin-top: 2px; }
+.message-u { border-left-color: #5b8bd6; background: #f1f5fc; }
+.message-a { border-left-color: #8a857b; background: #f8f7f3; }
+.message-t { border-left: 4px dotted #a39e93; background: #f5f4f0; }
+.message-system { border-left-color: #b59f5b; background: #fbf8ee; }
+/* (the name's ground is given by name: a summary does not inherit the ground of its details, and the text of a long
+   turn would show through it) */
+.message-role { position: sticky; top: var(--pin-h, 0px); z-index: 1; margin: 0 -10px 2px; padding: 4px 10px 3px; background: #fafaf8; box-shadow: 0 1px 0 rgba(0, 0, 0, 0.07); font-size: 12.5px; font-weight: 700; color: #4a4741; }
+.message-u > .message-role { color: #24508f; background: #f1f5fc; }
+.message-a > .message-role { background: #f8f7f3; }
+.message-t > .message-role { color: #55514a; background: #f5f4f0; }
+.message-system > .message-role { color: #6f5e22; background: #fbf8ee; }
+.message-none { padding-top: 4px; }
+.segment-judged { scroll-margin-top: 2px; }
+/* a reply that the data names as the first to break a rule: a red edge (its tag names the rule); the reply that a link
+   of a rule card has led to is lit */
+.message.message-breaks { border-left: 5px solid var(--broke); }
+.message.lit { outline: 2px solid var(--broke); outline-offset: 2px; background: #fdf1ee; }
+.message.lit > .message-role { background: #fdf1ee; }
+.prose-box.folded > .prose { border-bottom: 1px dashed var(--line); }
+.reasoning .prose-box { margin-top: 4px; }
+.reply-no { font-weight: 400; }
+.tag { padding: 0 4px; font-size: 10.5px; letter-spacing: 0.04em; text-transform: uppercase; border-radius: 3px; }
+.tag-tool { background: #e4e2db; color: var(--ink); }
+.tag-break { display: inline-block; max-width: calc(100% - 8px); vertical-align: top; margin: 1px 0 1px 8px; padding: 1px 6px; border: 1px solid var(--broke); background: var(--broke); color: #fff; font-size: 11.5px; line-height: 15px; font-weight: 700; letter-spacing: 0; text-transform: none; text-align: left; }
+button.tag-break { cursor: pointer; }
+/* the data names the reply and not its rule, or the AI judge's reason names the reply: an outline, not a filled tag */
+.tag-break-any, .tag-break-judge { background: #fff; color: #a02c20; border-style: dashed; }
+/* where a rule is stated: slate blue, not the yellow of a search or the orange of what a rule forbids */
+.tag-stated { margin-left: 8px; background: #e3e9f3; color: var(--ink); font-weight: 700; border: 1px solid #a9b6cc; }
+mark.stated, mark.stated-field { background: #e3e9f3; box-shadow: inset 0 -1px 0 #8798b5; color: inherit; }
+/* what a rule forbids word for word, found in the reply named for the rule or a later one (the line on why of the rule's card points here) */
+mark.named { background: #ffdfb8; box-shadow: inset 0 -2px 0 #d98a2b; color: inherit; }
+.tag-named { margin-left: 8px; background: #ffdfb8; color: var(--ink); font-weight: 700; border: 1px solid #e0a95f; }
+.tag-other { border-style: dashed; }
+
+/* ---- a turn drawn with its formatting (format.js): the formatting signs stay in the page and are hidden */
+.md-sign { display: none; }
+.md-h { font-weight: 700; }
+.md-h1 { font-size: 15px; }
+.md-h2 { font-size: 14.5px; }
+.md-h3 { font-size: 14px; }
+.md-hr { height: 0; margin: 8px 0; overflow: hidden; border-top: 1px solid #c9c5bb; }
+.md-li { padding-left: 1.2em; text-indent: -1.2em; }
+.md-bullet::before { content: "\2022"; }
+.md-c { padding: 0 3px; font-size: 12.5px; background: rgba(0, 0, 0, 0.06); border-radius: 3px; }
+.md-code { margin: 4px 0; padding: 5px 8px; font-family: var(--mono); font-size: 12.5px; text-indent: 0; background: #f0efea; border: 1px solid #e0ddd4; border-radius: 4px; }
+.md-lang { display: block; font-family: var(--sans); font-size: 11px; color: var(--muted); }
+.md-table-box { margin: 4px 0; overflow-x: auto; }
+.md-table { border-collapse: collapse; white-space: normal; font-size: 13px; text-indent: 0; background: #fff; }
+.md-table th, .md-table td { padding: 2px 8px; text-align: left; vertical-align: top; border: 1px solid var(--line); overflow-wrap: normal; }
+.md-table th { font-weight: 600; background: #f4f3ef; }
+/* a stored JSON object, field by field; the stored text itself is folded under it */
+.fields { display: grid; grid-template-columns: minmax(60px, max-content) minmax(0, 1fr); gap: 2px 10px; margin: 4px 0 0; }
+.fields dt { font-family: var(--mono); font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
+.fields dd { margin: 0; min-width: 0; }
+.field-value { white-space: pre-wrap; overflow-wrap: anywhere; font-family: var(--mono); font-size: 12.5px; }
+.message > .unpacked { padding: 4px 8px; background: #fafaf8; border: 1px solid #ebe9e3; border-radius: 4px; }
+.stored-text { margin: 4px 0 0; font-size: 12px; }
+.stored-text > summary { color: var(--muted); cursor: pointer; }
+.show-more { display: block; margin-top: 2px; font-size: 12px; }
+.tool-call { margin: 4px 0; padding: 4px 8px; background: #fafaf8; border: 1px solid var(--line); border-radius: 4px; }
+.tool-args { margin: 4px 0 0; font-family: var(--mono); font-size: 12.5px; }
+.tool-output { padding: 4px 8px; font-family: var(--mono); font-size: 12.5px; background: #fafaf8; border: 1px solid #ebe9e3; border-radius: 4px; }
+.show-all { display: block; margin-top: 2px; font-size: 12px; }
+.reasoning { margin: 4px 0 8px; padding: 6px 10px; font-size: 13px; background: #f3f1fa; border-left: 3px solid #8b84c4; border-radius: 0 4px 4px 0; }
+.reasoning-label { font-size: 11.5px; font-weight: 700; color: #5a529b; }
+.reasoning-text { margin-top: 4px; }
+.tool-def { margin: 6px 0; padding-left: 10px; border-left: 2px solid var(--soft); }
+.ids-card > summary { font-weight: 700; }
+.raw-fields { margin-top: 8px; padding-top: 6px; border-top: 1px solid var(--soft); font-size: 12.5px; }
+.raw-fields > summary { color: var(--blue); cursor: pointer; }
+.facts { display: grid; grid-template-columns: minmax(140px, 250px) minmax(0, 1fr); gap: 2px 12px; margin: 8px 0 0; font-size: 12.5px; }
+.facts dt { color: var(--muted); overflow-wrap: anywhere; }
+.facts dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.facts dd.mono { font-size: 12px; }
+
+/* ---- About */
+.about-page { max-width: 1040px; padding: 12px 24px 48px; }
+.about-page h2 { font-size: 20px; margin: 8px 0; }
+.about-page h3 { font-size: 15px; margin: 22px 0 6px; }
+.about-page h2.about-part { margin: 36px 0 0; padding-top: 14px; border-top: 1px solid var(--line); font-size: 17px; }
+.about-page p { max-width: 900px; }
+.defs { margin: 0; max-width: 900px; }
+.defs dt { font-weight: 600; margin-top: 8px; }
+.defs dd { margin: 0; }
+.defs ul { margin: 4px 0; padding-left: 20px; }
+.about-list { margin: 4px 0 8px; padding-left: 20px; max-width: 880px; }
+.about-list.squares { list-style: none; padding-left: 0; }
+.about-list.squares .sq { margin-right: 8px; }
+.after-defs { margin-top: 10px; }
+.scrollx { overflow-x: auto; }
+.about-page table { border-collapse: collapse; margin: 6px 0 10px; font-size: 13px; }
+.about-page th, .about-page td { padding: 4px 14px 4px 0; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.about-page thead th { color: var(--muted); font-weight: 600; }
+table.sources { min-width: 1000px; }
+table.sources td, table.sources th { overflow-wrap: anywhere; }
+table.sources th:nth-child(2), table.sources td:nth-child(2) { min-width: 88px; overflow-wrap: normal; }
+table.sources th:first-child { min-width: 170px; }
+/* the question's text on the About page: the link under "Which data this is" brings it into sight and marks it */
+.question-box { max-width: 900px; border-radius: 4px; outline: none; }
+.question-box.shown { margin-left: -13px; padding-left: 10px; border-left: 3px solid var(--blue); border-radius: 0; }
+.wording-none { margin: 2px 0 8px; }
+.to-question { font: inherit; text-decoration: underline; }
+/* the data folder's own note, folded at the end of the About page */
+.data-notes { max-width: 900px; margin-top: 30px; padding-top: 10px; border-top: 1px solid var(--line); color: var(--muted); }
+.data-notes > summary { cursor: pointer; color: var(--blue); }
+.data-notes p { margin: 6px 0; }
+.data-note { font-size: 13px; overflow-wrap: anywhere; }
+
+/* ---- narrower windows */
+@media (max-width: 1320px) {
+  .layout { grid-template-columns: 320px 300px minmax(0, 1fr); }
+  .mon-outcome { white-space: normal; }
+  /* the table at the top: the heads of its rows may run over two lines */
+  .strip-table tbody th { white-space: normal; }
+  .strip-table thead th[data-mon] { min-width: 128px; }
+  /* the few words on what each monitor is would take three lines here: they show with the rest of the table, on request
+     (the sentence under the monitor select of the Filters pane says what the chosen monitor is) */
+  .strip:not(.open) .strip-shorts { display: none; }
+  /* its notes then stand under it: as one run of text */
+  .strip.open .strip-note > div { display: inline; }
+  .strip.open .strip-note > div + div::before { content: " \00B7  "; }
+}
+/* too narrow for two columns: the rules stand above the chat, and one line per rule is pinned while the chat is read */
+@media (max-width: 1279px) {
+  .pair { display: block; }
+  .mon-rows { grid-template-columns: max-content minmax(0, 1fr) max-content minmax(0, 1fr); }
+  .mon-row > .mon-outcome { padding-right: 18px; }
+  .pair-rules { position: static; max-height: none; overflow: visible; padding: 0 0 4px; }
+  .rule-head { position: static; }
+  .message, .segment-judged { scroll-margin-top: calc(var(--pin-est, 0px) + 2px); }
+}
+@media (min-width: 1280px) {
+  .rule-pin-anchor { display: none; }
+}
+@media (max-width: 1099px) {
+  .strip-table thead th[data-mon] { min-width: 104px; }
+  .strip-table th, .strip-table td { padding-right: 6px; }
+  .strip-tag { display: block; }
+  /* the line under the headline runs over two lines when it must; it is not cut */
+  .strip-byset-line { max-height: none; white-space: normal; }
+  .strip-byset-main { flex-wrap: wrap; }
+  .strip-byset-text { overflow: visible; }
+  .strip-also, .strip-dot { display: none; }
+  .layout { grid-template-columns: 300px minmax(0, 1fr); }
+  .sidebar { display: none; position: absolute; z-index: 5; top: 0; bottom: 0; left: 0; width: 320px; background: var(--ground); box-shadow: 2px 0 8px rgba(0, 0, 0, 0.18); }
+  .layout.filters-open .sidebar { display: block; }
+  .filters-button, .filters-close { display: inline-block; }
+}
+
+/* what a chat was set up to test: a folded block right above the chat */
+.setup { margin: 0 0 8px; padding: 5px 10px; background: #fff; border: 1px solid var(--line); border-radius: 4px; }
+.setup > summary { cursor: pointer; color: var(--blue); font-weight: 600; }
+.setup-lead, .setup-note { margin: 5px 0; }
+.setup-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+.mon-question { margin: 6px 0; }
+.mon-question p { margin: 0 0 3px; }
+.about-back { display: inline-block; margin-top: 8px; }
+.try-again { font: inherit; text-decoration: underline; }
+
+/* Added by the site build: on this site the last column of the About page's table of sources ("What was checked") is empty, so it is not shown. */
+table.sources tr > :nth-child(6) { display: none; }

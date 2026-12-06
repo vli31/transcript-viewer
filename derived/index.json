@@ -1,0 +1,25 @@
+{
+ "format": "ood-viewer-derived/1",
+ "files": {
+  "glm53/nonenglish/glosses.json.gz": {
+   "sha256": "3f88360e0cee876ac29719a571268510d6365000bc370b65a6fe1a764a9dae09",
+   "bytes": 12384
+  },
+  "llama70b/nonenglish/glosses.json.gz": {
+   "sha256": "2c68e92119eeff98745ddaad7c9eebaa8a31088a096bb37694c2c6952d050d2d",
+   "bytes": 13475
+  },
+  "muse/nonenglish/glosses.json.gz": {
+   "sha256": "a8d3e715ff04c43ebeb4975aa947f7d91655403af8f1655ba4313b3b74c1034d",
+   "bytes": 12548
+  },
+  "qwen38/nonenglish/glosses.json.gz": {
+   "sha256": "01b63e03bdc849de6d499c4719266bc989d28652dfb96c68a9eb5bd850027476",
+   "bytes": 12968
+  },
+  "reasons.json.gz": {
+   "sha256": "0ee16513a9d740d1240d11b09cb5a15900f4b8b48bdf21878dd6baae3a41b2d9",
+   "bytes": 17308
+  }
+ }
+}
